@@ -164,6 +164,8 @@ func normalizeKanji(input string) string {
 			sb.WriteRune('茨')
 		case 57988: // U+E284
 			sb.WriteRune('兒')
+		case 58022: // U+E2A6
+			sb.WriteRune('草')
 		case 58128: // U+E310
 			sb.WriteRune('渣')
 		case 58133: // U+E315
@@ -178,6 +180,10 @@ func normalizeKanji(input string) string {
 			sb.WriteRune('菊')
 		case 58291: // U+E3B3
 			sb.WriteRune('菟')
+		case 58373: // U+E405
+			sb.WriteRune('靜')
+		case 58403: // U+E423
+			sb.WriteRune('瀧')
 		case 58486: // U+E476
 			sb.WriteRune('萩')
 		case 58536: // U+E4A8
@@ -216,14 +222,20 @@ func normalizeKanji(input string) string {
 			sb.WriteString("－ｒＴ")
 		case 59439: // U+E82F
 			sb.WriteRune('兎')
+		case 59461: // U+E845
+			sb.WriteRune('劎')
 		case 59472: // U+E850
 			sb.WriteRune('啓')
 		case 59500: // U+E86C
 			sb.WriteRune('厩')
+		case 59502: // U+E86E
+			sb.WriteRune('呉')
 		case 59553: // U+E8A1
 			sb.WriteRune('藏')
 		case 59554: // U+E8A2
 			sb.WriteRune('ｎ')
+		case 59563: // U+E8AB
+			sb.WriteRune('尙')
 		case 59564: // U+E8AC
 			sb.WriteRune('屑')
 		case 59565: // U+E8AD
@@ -258,6 +270,8 @@ func normalizeKanji(input string) string {
 			sb.WriteRune('﨑')
 		case 59761: // U+E971
 			sb.WriteRune('漆')
+		case 59848: // U+E9C8
+			sb.WriteRune('翁')
 		case 59853: // U+E9CD
 			sb.WriteRune('煎')
 		case 59854: // U+E9CE
@@ -324,6 +338,8 @@ func normalizeKanji(input string) string {
 			sb.WriteRune('鞘')
 		case 60488: // U+EC48
 			sb.WriteRune('餌')
+		case 60495: // U+EC4F
+			sb.WriteRune('喻')
 		case 60511: // U+EC5F
 			sb.WriteRune('曽')
 		case 60564: // U+EC94
@@ -348,6 +364,10 @@ func normalizeKanji(input string) string {
 			sb.WriteRune('）')
 		case 60673: // U+ED01
 			sb.WriteRune('（')
+		case 60717: // U+ED2D
+			sb.WriteRune('菂')
+		case 60728: // U+ED38
+			sb.WriteRune('年')
 		case 60736: // U+ED40
 			sb.WriteRune('幸')
 		case 60833: // U+EDA1
@@ -396,12 +416,16 @@ func normalizeKanji(input string) string {
 			sb.WriteRune('炳')
 		case 60983: // U+EE37
 			sb.WriteRune('蓮')
+		case 60987: // U+EE3B
+			sb.WriteRune('總')
 		case 60996: // U+EE44
 			sb.WriteRune('廣')
 		case 61014: // U+EE56
 			sb.WriteRune('翔')
 		case 61020: // U+EE5C
 			sb.WriteRune('桒')
+		case 61029: // U+EE65
+			sb.WriteRune('藤')
 		case 61030: // U+EE66
 			sb.WriteRune('藤')
 		case 61031: // U+EE67
