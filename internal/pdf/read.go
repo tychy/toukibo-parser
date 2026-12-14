@@ -83,6 +83,7 @@ type Reader struct {
 	trailerptr objptr
 	key        []byte
 	useAES     bool
+	closer     io.Closer // set only when the Reader owns the underlying file (Open)
 }
 
 type xref struct {
@@ -93,19 +94,41 @@ type xref struct {
 }
 
 // Open opens a file for reading.
+// The returned Reader owns the file; call Close when done.
 func Open(file string) (*Reader, error) {
-	// TODO: Deal with closing file.
 	f, err := os.Open(file)
 	if err != nil {
-		f.Close()
 		return nil, err
 	}
+	opened := false
+	defer func() {
+		if !opened {
+			f.Close()
+		}
+	}()
 	fi, err := f.Stat()
 	if err != nil {
-		f.Close()
 		return nil, err
 	}
-	return NewReader(f, fi.Size())
+	r, err := NewReader(f, fi.Size())
+	if err != nil {
+		return nil, err
+	}
+	r.closer = f
+	opened = true
+	return r, nil
+}
+
+// Close closes the underlying file if the Reader was created by Open.
+// Readers created by NewReader or NewReaderEncrypted borrow their input,
+// so Close does nothing for them. Close is safe to call more than once.
+func (r *Reader) Close() error {
+	if r == nil || r.closer == nil {
+		return nil
+	}
+	c := r.closer
+	r.closer = nil
+	return c.Close()
 }
 
 // NewReader opens a file for reading, using the data in f with the given total size.
@@ -807,7 +830,7 @@ func (r *Reader) resolve(parent objptr, x interface{}) Value {
 	case string:
 		return Value{r, parent, x}
 	default:
-		fmt.Sprintf("unexpected value type %T in resolve", x)
+		// Unexpected value type: treat it as a null value.
 		return Value{}
 	}
 }
