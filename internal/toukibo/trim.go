@@ -30,24 +30,26 @@ func trimPattern(s, pattern string) string {
 	return re.ReplaceAllString(s, "")
 }
 
+// 区画ごとに繰り返し使う固定の正規表現
+var (
+	// ┃　　　　　　　　│　　　　　　　　　平成３０年　７月３１日変更　　平成３０年　８月２７日登記┃
+	changeAndRegisterAtLinePattern = regexp.MustCompile(fmt.Sprintf("┃　*│　*([%s]+)変更　*([%s]+)登記　*┃", ZenkakuStringPattern, ZenkakuStringPattern))
+	// ┃事項　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　　平成２０年　７月２５日登記┃
+	registerAtLinePattern = regexp.MustCompile(fmt.Sprintf("┃[%s]+　*│　*([%s]+)(登記|移記)　*┃", ZenkakuStringPattern, ZenkakuStringPattern))
+)
+
 func trimChangeAndRegisterAt(s string) (string, string, string) {
-	// trim ┃　　　　　　　　│　　　　　　　　　平成３０年　７月３１日変更　　平成３０年　８月２７日登記┃
-	pattern := fmt.Sprintf("┃　*│　*([%s]+)変更　*([%s]+)登記　*┃", ZenkakuStringPattern, ZenkakuStringPattern)
-	regex := regexp.MustCompile(pattern)
-	matches := regex.FindStringSubmatch(s)
+	matches := changeAndRegisterAtLinePattern.FindStringSubmatch(s)
 	if len(matches) > 0 {
-		return trimPattern(s, pattern), normalizeWarekiDate(matches[1]), normalizeWarekiDate(matches[2])
+		return changeAndRegisterAtLinePattern.ReplaceAllString(s, ""), normalizeWarekiDate(matches[1]), normalizeWarekiDate(matches[2])
 	}
 	return s, "", ""
 }
 
 func trimRegisterAt(s string) (string, string) {
-	// trim ┃事項　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　　平成２０年　７月２５日登記┃
-	pattern := fmt.Sprintf("┃[%s]+　*│　*([%s]+)(登記|移記)　*┃", ZenkakuStringPattern, ZenkakuStringPattern)
-	regex := regexp.MustCompile(pattern)
-	matches := regex.FindStringSubmatch(s)
+	matches := registerAtLinePattern.FindStringSubmatch(s)
 	if len(matches) > 0 {
-		return trimPattern(s, pattern), normalizeWarekiDate(matches[1])
+		return registerAtLinePattern.ReplaceAllString(s, ""), normalizeWarekiDate(matches[1])
 	}
 	return s, ""
 }

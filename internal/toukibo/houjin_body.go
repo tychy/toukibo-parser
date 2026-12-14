@@ -117,29 +117,32 @@ func postProcessResponsibilityChanges(evsArr []HoujinExecutiveValue) {
 
 	// 2. 無限責任社員と有限責任社員の同一人物がいる場合、有限責任社員を無効化
 	//    （有限→無限への責任変更を想定）
+	//    有効な有限責任社員の位置を氏名ごとに記載順で持ち、一覧の走査を1回で済ませる。
+	//    ここで無効にするのは有限責任社員だけなので、無限責任社員の有効・無効は途中で変わらない。
+	var limitedByName map[string][]int
 	for i := range evsArr {
-		if !evsArr[i].IsValid {
+		if !evsArr[i].IsValid || evsArr[i].Position != "無限責任社員" {
 			continue
 		}
-
-		if evsArr[i].Position == "無限責任社員" {
-			if DebugOn {
-				fmt.Printf("Found 無限責任社員: %s\n", evsArr[i].Name)
-			}
-			// 同じ名前の有限責任社員を探して無効化
+		if DebugOn {
+			fmt.Printf("Found 無限責任社員: %s\n", evsArr[i].Name)
+		}
+		if limitedByName == nil {
+			limitedByName = make(map[string][]int)
 			for j := range evsArr {
-				if !evsArr[j].IsValid || i == j {
-					continue
-				}
-
-				if evsArr[j].Name == evsArr[i].Name && evsArr[j].Position == "有限責任社員" {
-					if DebugOn {
-						fmt.Printf("Invalidating 有限責任社員: %s (found matching 無限責任社員)\n", evsArr[j].Name)
-					}
-					evsArr[j].IsValid = false
+				if evsArr[j].IsValid && evsArr[j].Position == "有限責任社員" {
+					limitedByName[evsArr[j].Name] = append(limitedByName[evsArr[j].Name], j)
 				}
 			}
 		}
+		// 同じ名前の有限責任社員を無効化
+		for _, j := range limitedByName[evsArr[i].Name] {
+			if DebugOn {
+				fmt.Printf("Invalidating 有限責任社員: %s (found matching 無限責任社員)\n", evsArr[j].Name)
+			}
+			evsArr[j].IsValid = false
+		}
+		delete(limitedByName, evsArr[i].Name)
 	}
 }
 
@@ -230,96 +233,76 @@ func (h *HoujinBody) GetHoujinRepresentatives() ([]HoujinExecutiveValue, error) 
 		return []HoujinExecutiveValue{}, fmt.Errorf("not found representative")
 	}
 
-	// 代表清算人が代表となる場合
-	res := h.FindExecutivesByPosition("代表清算人")
-	if len(res) > 0 {
-		return res, nil
-	}
-
-	// 清算人が代表となる場合
-	res = h.FindExecutivesByPosition("清算人")
-	if len(res) > 0 {
-		return res, nil
-	}
-
-	// 破産管財人が代表となる場合
-	res = h.FindExecutivesByPosition("破産管財人")
-	if len(res) > 0 {
-		return res, nil
-	}
-	// 保全管財人が代表となる場合
-	// 今のところこのケースは見つけていないが、sample1047を見て必要だと判断
-	res = h.FindExecutivesByPosition("保全管財人")
-	if len(res) > 0 {
-		return res, nil
+	// 優先順位（小さいほど優先）ごとに探し直さず、1回の走査で最も優先される役職の役員を記載順に集める。
+	houjinKaku := h.GetHoujinKaku()
+	best := representativeRankNone
+	var res []HoujinExecutiveValue
+	for _, e := range h.HoujinExecutive {
+		for _, v := range e {
+			if !v.IsValid {
+				continue
+			}
+			rank := representativeRank(v.Position, houjinKaku)
+			if rank == representativeRankNone || rank > best {
+				continue
+			}
+			if rank < best {
+				best = rank
+				res = nil
+			}
+			res = append(res, v)
+		}
 	}
 
 	// 解散後は取締役等を代表者として扱わない。清算人等が登記されて
 	// いない場合も、現在の代表者なしとして正常に返す。
-	if h.isCurrentlyDissolved() {
+	if best > representativeRankLastLiquidation && h.isCurrentlyDissolved() {
 		return []HoujinExecutiveValue{}, nil
 	}
-
-	res = h.FindExecutivesByPosition("代表取締役", "代表理事", "代表社員", "会長",
-		"代表役員", "代表者", "理事長", "会頭", "学長", "代表執行役")
-	if len(res) > 0 {
-		return res, nil
-	}
-
-	houjinKaku := h.GetHoujinKaku()
-
-	// 特定目的会社、有限会社は取締役が代表となる
-	if houjinKaku == HoujinKakuYugen || houjinKaku == HoujinKakuTokuteiMokuteki {
-		res = h.FindExecutivesByPosition("取締役")
-		if len(res) > 0 {
-			return res, nil
-		}
-	}
-
-	if houjinKaku == HoujinKakuGousi {
-		res = h.FindExecutivesByPosition("無限責任社員")
-		if len(res) > 0 {
-			return res, nil
-		}
-	}
-
-	// 理事が代表となる場合
-	res = h.FindExecutivesByPosition("理事")
-	if len(res) > 0 {
-		return res, nil
-	}
-	// 監査役が代表となる場合
-	res = h.FindExecutivesByPosition("監査役")
-	if len(res) > 0 {
-		return res, nil
-	}
-	// 社員が代表となる場合
-	res = h.FindExecutivesByPosition("社員")
 	if len(res) > 0 {
 		return res, nil
 	}
 	return []HoujinExecutiveValue{}, fmt.Errorf("not found representative")
 }
 
-// FindExecutivesByPosition は指定された役職の役員を検索する共通関数
-func (h *HoujinBody) FindExecutivesByPosition(positions ...string) []HoujinExecutiveValue {
-	var res []HoujinExecutiveValue
-	for _, e := range h.HoujinExecutive {
-		for _, v := range e {
-			if v.IsValid && contains(positions, v.Position) {
-				res = append(res, v)
-			}
-		}
-	}
-	return res
-}
+const (
+	// 清算人・管財人のうち最も低い順位。これより後ろの役職は解散後は代表者として扱わない。
+	representativeRankLastLiquidation = 3
+	// 代表者になれない役職
+	representativeRankNone = 10
+)
 
-// contains はスライスに要素が含まれているかチェックする
-func contains(slice []string, item string) bool {
-	for _, s := range slice {
-		if s == item {
-			return true
+// representativeRank は、役職が代表者として選ばれる優先順位を返す（小さいほど優先）。
+// 代表者になれない役職は representativeRankNone を返す。
+func representativeRank(position string, houjinKaku HoujinkakuType) int {
+	switch position {
+	case "代表清算人":
+		return 0
+	case "清算人":
+		return 1
+	case "破産管財人":
+		return 2
+	case "保全管財人":
+		// 今のところこのケースは見つけていないが、sample1047を見て必要だと判断
+		return representativeRankLastLiquidation
+	case "代表取締役", "代表理事", "代表社員", "会長",
+		"代表役員", "代表者", "理事長", "会頭", "学長", "代表執行役":
+		return 4
+	case "取締役":
+		// 特定目的会社、有限会社は取締役が代表となる
+		if houjinKaku == HoujinKakuYugen || houjinKaku == HoujinKakuTokuteiMokuteki {
+			return 5
 		}
+	case "無限責任社員":
+		if houjinKaku == HoujinKakuGousi {
+			return 6
+		}
+	case "理事":
+		return 7
+	case "監査役":
+		return 8
+	case "社員":
+		return 9
 	}
-	return false
+	return representativeRankNone
 }
