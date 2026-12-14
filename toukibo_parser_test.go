@@ -80,153 +80,194 @@ func TestToukiboParser(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			yamlContent, err := os.ReadFile(yamlFileName)
-			if err != nil {
-				t.Fatal(err)
-			}
-			td := TestData{}
-
-			err = yaml.Unmarshal([]byte(yamlContent), &td)
-			if err != nil {
-				t.Fatal(err)
-			}
+			td := loadTestData(t, yamlFileName)
 
 			// check
-			if h.GetHoujinNumber() != td.HoujinNumber {
-				t.Fatalf("number is not match,\nwant : %s,\ngot  : %s,", td.HoujinNumber, h.GetHoujinNumber())
-			}
-			if h.GetHoujinKaku() != td.HoujinKaku {
-				t.Fatalf("kaku is not match,\nwant : %s,\ngot  : %s,", td.HoujinKaku, h.GetHoujinKaku())
-			}
-
-			if h.GetHoujinName() != td.HoujinName {
-				t.Fatalf("name is not match,\nwant : %s,\ngot  : %s,", td.HoujinName, h.GetHoujinName())
-			}
-
-			history := h.GetHoujinNameHistory()
-			if h.GetHoujinName() != history[len(history)-1].Value {
-				t.Fatalf("name is not match,\nwant : %s,\ngot  : %s,", td.HoujinName, history[0].Value)
-			}
-
-			if h.GetHoujinAddress() != td.HoujinAddress {
-				t.Fatalf("address is not match,\nwant : %s,\ngot  : %s,", td.HoujinAddress, h.GetHoujinAddress())
-			}
-
-			// Exec
-			execs, err := h.GetHoujinExecutives()
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if len(execs) != len(td.HoujinExecutiveValues) {
-				t.Fatalf("executive count is not match,\nwant : %d,\ngot  : %d", len(td.HoujinExecutiveValues), len(execs))
-			}
-			assertRegisterAt := false
-			for _, ev := range td.HoujinExecutiveValues {
-				if ev.RegisterAt != "" {
-					assertRegisterAt = true
-					break
-				}
-			}
-			for i, v := range execs {
-				if v.Name != td.HoujinExecutiveValues[i].Name {
-					t.Fatalf("executive name is not match,\nwant : %s,\ngot  : %s", td.HoujinExecutiveValues[i].Name, v.Name)
-				}
-				if v.Position != td.HoujinExecutiveValues[i].Position {
-					t.Fatalf("executive position is not match,\nwant : %s,\ngot  : %s", td.HoujinExecutiveValues[i].Position, v.Position)
-				}
-				if assertRegisterAt && v.RegisterAt != td.HoujinExecutiveValues[i].RegisterAt {
-					t.Fatalf("executive registerAt is not match,\nwant : %s,\ngot  : %s", td.HoujinExecutiveValues[i].RegisterAt, v.RegisterAt)
-				}
-			}
-
-			// ExecutiveNames
-			execNames, err := h.GetHoujinExecutiveNames()
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if len(execNames) != len(td.HoujinExecutiveNames) {
-				t.Fatalf("executive name count is not match,\nwant : %d,\ngot  : %d", len(td.HoujinExecutiveNames), len(execNames))
-			}
-			for i, v := range execNames {
-				if v != td.HoujinExecutiveNames[i] {
-					t.Fatalf("executive name is not match,\nwant : %s,\ngot  : %s", td.HoujinExecutiveNames[i], v)
-				}
-			}
-
-			// Representatives / RepresentativeNames
-			reps, err := h.GetHoujinRepresentatives()
-			if err != nil {
-				t.Fatal(err)
-			}
-			repNames, err := h.GetHoujinRepresentativeNames()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(repNames) != len(td.HoujinRepresentativeNames) {
-				t.Fatalf("representative name count is not match,\nwant : %d,\ngot  : %d", len(td.HoujinRepresentativeNames), len(repNames))
-			}
-			if len(reps) != len(repNames) {
-				t.Fatalf("representative count is not match names,\nwant : %d,\ngot  : %d", len(repNames), len(reps))
-			}
-			for i, v := range repNames {
-				if v != td.HoujinRepresentativeNames[i] {
-					t.Fatalf("representative name is not match,\nwant : %s,\ngot  : %s", td.HoujinRepresentativeNames[i], v)
-				}
-				if reps[i].Name != v {
-					t.Fatalf("representative object name is not match,\nwant : %s,\ngot  : %s", v, reps[i].Name)
-				}
-				if v != "" && reps[i].Position == "" {
-					t.Fatalf("representative position is empty: %s", reps[i].Name)
-				}
-			}
-
-			if fmt.Sprint(h.GetHoujinCapital()) != td.HoujinCapital {
-				t.Fatalf("capital is not match,\nwant : %s,\ngot  : %d,", td.HoujinCapital, h.GetHoujinCapital())
-			}
-
-			stock := h.GetHoujinStock()
-			if stock.Sum() != 0 && stock.Total != stock.Sum() {
-				t.Errorf("stock.Total != stock.Sum(), want: %d, got: %d, detail: %v", stock.Total, stock.Sum(), stock)
-			}
-			if fmt.Sprint(stock.Total) != td.HoujinStock {
-				t.Fatalf("stock is not match,\nwant : %s,\ngot  : %d,", td.HoujinStock, stock.Total)
-			}
-
-			if len(stock.Preferred) != len(td.HoujinPreferredStock) {
-				t.Fatalf("preferred stock count is not match,\nwant : %d,\ngot  : %d", len(td.HoujinPreferredStock), len(stock.Preferred))
-			}
-			for i, v := range stock.Preferred {
-				if v.Type != td.HoujinPreferredStock[i].Type {
-					t.Fatalf("preferred stock type is not match,\nwant : %s,\ngot  : %s", td.HoujinPreferredStock[i].Type, v.Type)
-				}
-				if v.Amount != td.HoujinPreferredStock[i].Amount {
-					t.Fatalf("preferred stock amount is not match,\nwant : %d,\ngot  : %d", td.HoujinPreferredStock[i].Amount, v.Amount)
-				}
-			}
-
-			if h.GetHoujinCreatedAt() != td.HoujinCreatedAt {
-				t.Fatalf("created_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinCreatedAt, h.GetHoujinCreatedAt())
-			}
-
-			if h.GetHoujinBankruptedAt() != td.HoujinBankruptedAt {
-				t.Fatalf("bankrupted_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinBankruptedAt, h.GetHoujinBankruptedAt())
-			}
-
-			if h.GetHoujinDissolvedAt() != td.HoujinDissolvedAt {
-				t.Fatalf("dissolved_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinDissolvedAt, h.GetHoujinDissolvedAt())
-			}
-			if h.GetHoujinContinuedAt() != td.HoujinContinuedAt {
-				t.Fatalf("continued_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinContinuedAt, h.GetHoujinContinuedAt())
-			}
-			if h.GetHoujinClosedAt() != td.HoujinClosedAt {
-				t.Fatalf("closed_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinClosedAt, h.GetHoujinClosedAt())
-			}
-			if h.IsClosedToukibo() != td.IsClosed {
-				t.Fatalf("is_closed is not match,\nwant : %v,\ngot  : %v,", td.IsClosed, h.IsClosedToukibo())
-			}
+			assertHoujinBasicInfo(t, h, td)
+			assertHoujinExecutives(t, h, td)
+			assertHoujinExecutiveNames(t, h, td)
+			assertHoujinRepresentatives(t, h, td)
+			assertHoujinCapital(t, h, td)
+			assertHoujinStock(t, h, td)
+			assertHoujinDates(t, h, td)
 		})
+	}
+}
+
+func loadTestData(t *testing.T, yamlFileName string) TestData {
+	t.Helper()
+
+	yamlContent, err := os.ReadFile(yamlFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	td := TestData{}
+
+	err = yaml.Unmarshal([]byte(yamlContent), &td)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return td
+}
+
+func assertHoujinBasicInfo(t *testing.T, h *toukibo.Houjin, td TestData) {
+	t.Helper()
+
+	if h.GetHoujinNumber() != td.HoujinNumber {
+		t.Fatalf("number is not match,\nwant : %s,\ngot  : %s,", td.HoujinNumber, h.GetHoujinNumber())
+	}
+	if h.GetHoujinKaku() != td.HoujinKaku {
+		t.Fatalf("kaku is not match,\nwant : %s,\ngot  : %s,", td.HoujinKaku, h.GetHoujinKaku())
+	}
+
+	if h.GetHoujinName() != td.HoujinName {
+		t.Fatalf("name is not match,\nwant : %s,\ngot  : %s,", td.HoujinName, h.GetHoujinName())
+	}
+
+	history := h.GetHoujinNameHistory()
+	if h.GetHoujinName() != history[len(history)-1].Value {
+		t.Fatalf("name is not match,\nwant : %s,\ngot  : %s,", td.HoujinName, history[0].Value)
+	}
+
+	if h.GetHoujinAddress() != td.HoujinAddress {
+		t.Fatalf("address is not match,\nwant : %s,\ngot  : %s,", td.HoujinAddress, h.GetHoujinAddress())
+	}
+}
+
+func assertHoujinExecutives(t *testing.T, h *toukibo.Houjin, td TestData) {
+	t.Helper()
+
+	execs, err := h.GetHoujinExecutives()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(execs) != len(td.HoujinExecutiveValues) {
+		t.Fatalf("executive count is not match,\nwant : %d,\ngot  : %d", len(td.HoujinExecutiveValues), len(execs))
+	}
+	assertRegisterAt := false
+	for _, ev := range td.HoujinExecutiveValues {
+		if ev.RegisterAt != "" {
+			assertRegisterAt = true
+			break
+		}
+	}
+	for i, v := range execs {
+		if v.Name != td.HoujinExecutiveValues[i].Name {
+			t.Fatalf("executive name is not match,\nwant : %s,\ngot  : %s", td.HoujinExecutiveValues[i].Name, v.Name)
+		}
+		if v.Position != td.HoujinExecutiveValues[i].Position {
+			t.Fatalf("executive position is not match,\nwant : %s,\ngot  : %s", td.HoujinExecutiveValues[i].Position, v.Position)
+		}
+		if assertRegisterAt && v.RegisterAt != td.HoujinExecutiveValues[i].RegisterAt {
+			t.Fatalf("executive registerAt is not match,\nwant : %s,\ngot  : %s", td.HoujinExecutiveValues[i].RegisterAt, v.RegisterAt)
+		}
+	}
+}
+
+func assertHoujinExecutiveNames(t *testing.T, h *toukibo.Houjin, td TestData) {
+	t.Helper()
+
+	execNames, err := h.GetHoujinExecutiveNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(execNames) != len(td.HoujinExecutiveNames) {
+		t.Fatalf("executive name count is not match,\nwant : %d,\ngot  : %d", len(td.HoujinExecutiveNames), len(execNames))
+	}
+	for i, v := range execNames {
+		if v != td.HoujinExecutiveNames[i] {
+			t.Fatalf("executive name is not match,\nwant : %s,\ngot  : %s", td.HoujinExecutiveNames[i], v)
+		}
+	}
+}
+
+// Representatives / RepresentativeNames
+func assertHoujinRepresentatives(t *testing.T, h *toukibo.Houjin, td TestData) {
+	t.Helper()
+
+	reps, err := h.GetHoujinRepresentatives()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repNames, err := h.GetHoujinRepresentativeNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(repNames) != len(td.HoujinRepresentativeNames) {
+		t.Fatalf("representative name count is not match,\nwant : %d,\ngot  : %d", len(td.HoujinRepresentativeNames), len(repNames))
+	}
+	if len(reps) != len(repNames) {
+		t.Fatalf("representative count is not match names,\nwant : %d,\ngot  : %d", len(repNames), len(reps))
+	}
+	for i, v := range repNames {
+		if v != td.HoujinRepresentativeNames[i] {
+			t.Fatalf("representative name is not match,\nwant : %s,\ngot  : %s", td.HoujinRepresentativeNames[i], v)
+		}
+		if reps[i].Name != v {
+			t.Fatalf("representative object name is not match,\nwant : %s,\ngot  : %s", v, reps[i].Name)
+		}
+		if v != "" && reps[i].Position == "" {
+			t.Fatalf("representative position is empty: %s", reps[i].Name)
+		}
+	}
+}
+
+func assertHoujinCapital(t *testing.T, h *toukibo.Houjin, td TestData) {
+	t.Helper()
+
+	if fmt.Sprint(h.GetHoujinCapital()) != td.HoujinCapital {
+		t.Fatalf("capital is not match,\nwant : %s,\ngot  : %d,", td.HoujinCapital, h.GetHoujinCapital())
+	}
+}
+
+func assertHoujinStock(t *testing.T, h *toukibo.Houjin, td TestData) {
+	t.Helper()
+
+	stock := h.GetHoujinStock()
+	if stock.Sum() != 0 && stock.Total != stock.Sum() {
+		t.Errorf("stock.Total != stock.Sum(), want: %d, got: %d, detail: %v", stock.Total, stock.Sum(), stock)
+	}
+	if fmt.Sprint(stock.Total) != td.HoujinStock {
+		t.Fatalf("stock is not match,\nwant : %s,\ngot  : %d,", td.HoujinStock, stock.Total)
+	}
+
+	if len(stock.Preferred) != len(td.HoujinPreferredStock) {
+		t.Fatalf("preferred stock count is not match,\nwant : %d,\ngot  : %d", len(td.HoujinPreferredStock), len(stock.Preferred))
+	}
+	for i, v := range stock.Preferred {
+		if v.Type != td.HoujinPreferredStock[i].Type {
+			t.Fatalf("preferred stock type is not match,\nwant : %s,\ngot  : %s", td.HoujinPreferredStock[i].Type, v.Type)
+		}
+		if v.Amount != td.HoujinPreferredStock[i].Amount {
+			t.Fatalf("preferred stock amount is not match,\nwant : %d,\ngot  : %d", td.HoujinPreferredStock[i].Amount, v.Amount)
+		}
+	}
+}
+
+func assertHoujinDates(t *testing.T, h *toukibo.Houjin, td TestData) {
+	t.Helper()
+
+	if h.GetHoujinCreatedAt() != td.HoujinCreatedAt {
+		t.Fatalf("created_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinCreatedAt, h.GetHoujinCreatedAt())
+	}
+
+	if h.GetHoujinBankruptedAt() != td.HoujinBankruptedAt {
+		t.Fatalf("bankrupted_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinBankruptedAt, h.GetHoujinBankruptedAt())
+	}
+
+	if h.GetHoujinDissolvedAt() != td.HoujinDissolvedAt {
+		t.Fatalf("dissolved_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinDissolvedAt, h.GetHoujinDissolvedAt())
+	}
+	if h.GetHoujinContinuedAt() != td.HoujinContinuedAt {
+		t.Fatalf("continued_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinContinuedAt, h.GetHoujinContinuedAt())
+	}
+	if h.GetHoujinClosedAt() != td.HoujinClosedAt {
+		t.Fatalf("closed_at is not match,\nwant : %s,\ngot  : %s,", td.HoujinClosedAt, h.GetHoujinClosedAt())
+	}
+	if h.IsClosedToukibo() != td.IsClosed {
+		t.Fatalf("is_closed is not match,\nwant : %v,\ngot  : %v,", td.IsClosed, h.IsClosedToukibo())
 	}
 }
 
