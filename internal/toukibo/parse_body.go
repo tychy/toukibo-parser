@@ -27,32 +27,33 @@ const (
 		"会頭|学長|代表執行役|執行役|報酬委員|監査委員|指名委員|職務執行者|保全管財人"
 )
 
+// 本文の行ごとに繰り返し使う固定の正規表現
+var (
+	revertSplitPattern        = regexp.MustCompile(fmt.Sprintf("%s|%s|%s|%s|%s", revert1, revert2, revert3, revert4, revert5))
+	executiveSplitPattern     = regexp.MustCompile(fmt.Sprintf("%s|%s|%s|%s", splitExecutive1, splitExecutive2, splitExecutive3, splitExecutive4))
+	shainPattern              = regexp.MustCompile(fmt.Sprintf("社員　*([%s]+)", ZenkakuStringPattern))
+	blankLinePattern          = regexp.MustCompile("^　*$")
+	outsideOfficerLinePattern = regexp.MustCompile(`^　*社外(監査役|取締役)　*$`)
+	positionAndNamePattern    = regexp.MustCompile(fmt.Sprintf("(%s)　+([%s]+)", positionsPattern, ZenkakuStringPattern))
+)
+
 // revertで先に分割、複数行にまたがっているのを結合、それぞれの単位で値、登記日を取得する
 // [{value, valid, since}, ]
 // sinceの""は最初の登記
 func splitReverts(s string) []string {
-	revertPattern := fmt.Sprintf("%s|%s|%s|%s|%s", revert1, revert2, revert3, revert4, revert5)
-	return regexp.MustCompile(revertPattern).Split(s, -1)
+	return revertSplitPattern.Split(s, -1)
 }
 
 func splitExecutives(s string) []string {
-	pattern := fmt.Sprintf("%s|%s|%s|%s", splitExecutive1, splitExecutive2, splitExecutive3, splitExecutive4)
-	return regexp.MustCompile(pattern).Split(s, -1)
+	return executiveSplitPattern.Split(s, -1)
 }
 
 func getValue(s string) (string, error) {
 	var value string
-	var three []string // 登記日など
-
 	for _, l := range ExtractLines(s) {
 		_, remain := getPartOne(l)
-		b, c := getPartTwo(remain)
+		b, _ := getPartTwo(remain)
 		value += trimLeadingTrailingSpace(b)
-		three = append(three, c)
-		if regexp.MustCompile("^　*$").MatchString(b) {
-			// 空行挟んで名前や役職が続く場合があるため、何もせずにスキップ
-			continue
-		}
 	}
 	return value, nil
 }
@@ -144,11 +145,9 @@ func GetHoujinValue(s string) (HoujinValueArray, error) {
 }
 
 func getShain(s string) (string, string, string) {
-	pattern := fmt.Sprintf("社員　*([%s]+)", ZenkakuStringPattern)
-	regex := regexp.MustCompile(pattern)
-	matches := regex.FindStringSubmatch(s)
+	matches := shainPattern.FindStringSubmatch(s)
 	if len(matches) > 0 {
-		s = regex.ReplaceAllString(s, "┃　　　　　　　　")
+		s = shainPattern.ReplaceAllString(s, "┃　　　　　　　　")
 		return s, "社員", trimAllSpace(matches[1])
 	}
 	return s, "", ""
@@ -176,7 +175,7 @@ func getMultipleExecutiveNamesAndPositions(s string) (result []struct {
 		b, c := getPartTwo(remain)
 		three = append(three, c)
 
-		if regexp.MustCompile("^　*$").MatchString(b) {
+		if blankLinePattern.MatchString(b) {
 			// 空行挟んで名前や役職が続く場合があるため、何もせずにスキップ
 			continue
 		}
@@ -203,10 +202,10 @@ func getMultipleExecutiveNamesAndPositions(s string) (result []struct {
 			onNameAndPos = false
 		}
 		// 「社外監査役」「社外取締役」だけの行は資格注記。役職パターンの末尾一致で空氏名の別人を作らない。
-		if regexp.MustCompile(`^　*社外(監査役|取締役)　*$`).MatchString(b) {
+		if outsideOfficerLinePattern.MatchString(b) {
 			continue
 		}
-		if match := regexp.MustCompile(fmt.Sprintf("(%s)　+([%s]+)", positionsPattern, ZenkakuStringPattern)).FindStringSubmatch(b); len(match) == 3 {
+		if match := positionAndNamePattern.FindStringSubmatch(b); len(match) == 3 {
 			name := trimAllSpace(match[2])
 			if name == "" {
 				continue
@@ -672,72 +671,6 @@ func inheritStartedAtFromPrevious(evsArr HoujinExecutiveValueArray, start int) {
 	}
 }
 
-func postProcessResponsibilityChanges(evsArr HoujinExecutiveValueArray) {
-	// 1. 責任変更で退任した役員を無効化
-	for i := range evsArr {
-		if !evsArr[i].IsValid {
-			continue
-		}
-
-		if evsArr[i].ResignedReason == "責任変更" {
-			evsArr[i].IsValid = false
-			if DebugOn {
-				fmt.Printf("Invalidating (resigned): %s %s\n", evsArr[i].Name, evsArr[i].Position)
-			}
-		}
-	}
-
-	// 2. 無限責任社員と有限責任社員の同一人物がいる場合、有限責任社員を無効化
-	//    （有限→無限への責任変更を想定）
-	for i := range evsArr {
-		if !evsArr[i].IsValid {
-			continue
-		}
-
-		if evsArr[i].Position == "無限責任社員" {
-			if DebugOn {
-				fmt.Printf("Found 無限責任社員: %s\n", evsArr[i].Name)
-			}
-			// 同じ名前の有限責任社員を探して無効化
-			for j := range evsArr {
-				if !evsArr[j].IsValid || i == j {
-					continue
-				}
-
-				if evsArr[j].Name == evsArr[i].Name && evsArr[j].Position == "有限責任社員" {
-					if DebugOn {
-						fmt.Printf("Invalidating 有限責任社員: %s (found matching 無限責任社員)\n", evsArr[j].Name)
-					}
-					evsArr[j].IsValid = false
-				}
-			}
-		}
-	}
-}
-
-func shouldInvalidateOldPosition(newer, older HoujinExecutiveValue) bool {
-	// 責任に関する役職変更のパターン
-	// 無限責任社員 vs 有限責任社員
-	// どちらかが社員系の役職で、もう一方も社員系の場合、古い方を無効化
-
-	isNewerShain := strings.Contains(newer.Position, "責任社員")
-	isOlderShain := strings.Contains(older.Position, "責任社員")
-
-	if isNewerShain && isOlderShain {
-		// 両方とも社員の場合、登記日を比較
-		// RegisterAtが設定されている場合は比較
-		if newer.RegisterAt != "" && older.RegisterAt != "" {
-			return newer.RegisterAt > older.RegisterAt
-		}
-		// 無限責任社員の方が新しいと仮定（有限→無限への変更が一般的）
-		if strings.Contains(newer.Position, "無限") && strings.Contains(older.Position, "有限") {
-			return true
-		}
-	}
-
-	return false
-}
-
 func (h *HoujinBody) ConsumeHoujinNumber(s string) bool {
 	// 正規表現パターン: 全角数字で構成された法人番号
 	pattern := "([０-９]{4}－[０-９]{2}－[０-９]{6})"
@@ -921,39 +854,21 @@ func (h *HoujinBody) shouldSkipField(s string) bool {
 	return false
 }
 
-func (h *HoujinBody) processHoujinName(s string) bool {
+// assignHoujinValue は、区画から読んだ値の一覧を dst に代入する。
+// 読めなかった場合は dst を変えず、label を含むエラーを返す。
+func assignHoujinValue(dst *HoujinValueArray, s, label string) error {
 	v, err := GetHoujinValue(s)
 	if err != nil {
-		return false
+		return fmt.Errorf("failed to process houjin %s", label)
 	}
-	h.HoujinName = v
-	return true
+	*dst = v
+	return nil
 }
 
-func (h *HoujinBody) processHoujinAddress(s string) bool {
-	v, err := GetHoujinValue(s)
-	if err != nil {
-		return false
+func (h *HoujinBody) processHoujinCapital(s string) error {
+	if err := assignHoujinValue(&h.HoujinCapital, s, "capital"); err != nil {
+		return err
 	}
-	h.HoujinAddress = v
-	return true
-}
-
-func (h *HoujinBody) processHoujinPurpose(s string) bool {
-	v, err := GetHoujinValue(s)
-	if err != nil {
-		return false
-	}
-	h.HoujinPurpose = v
-	return true
-}
-
-func (h *HoujinBody) processHoujinCapital(s string) bool {
-	v, err := GetHoujinValue(s)
-	if err != nil {
-		return false
-	}
-	h.HoujinCapital = v
 
 	// sample126, sample508用のハック
 	// 金０円（債務超過額 金２８７３万８７５４円）のような場合、資本金は金0円とする
@@ -967,25 +882,7 @@ func (h *HoujinBody) processHoujinCapital(s string) bool {
 			}
 		}
 	}
-	return true
-}
-
-func (h *HoujinBody) processHoujinStock(s string) bool {
-	v, err := GetHoujinValue(s)
-	if err != nil {
-		return false
-	}
-	h.HoujinStock = v
-	return true
-}
-
-func (h *HoujinBody) processHoujinToukiRecord(s string) bool {
-	v, err := GetHoujinValue(s)
-	if err != nil {
-		return false
-	}
-	h.HoujinToukiRecord = v
-	return true
+	return nil
 }
 
 func (h *HoujinBody) processHoujinExecutive(s string) bool {
@@ -1021,25 +918,15 @@ func (h *HoujinBody) ParseBodyMain(s string) error {
 		return nil
 	}
 
-	// レガシー互換性のため、Consume系メソッドを残しつつ、processメソッドも呼ぶ
 	if h.ConsumeHoujinName(s) {
-		if !h.processHoujinName(s) {
-			return fmt.Errorf("failed to process houjin name")
-		}
-		return nil
+		return assignHoujinValue(&h.HoujinName, s, "name")
 	}
 
 	if h.ConsumeHoujinAddress(s) {
-		if !h.processHoujinAddress(s) {
-			return fmt.Errorf("failed to process houjin address")
-		}
-		return nil
+		return assignHoujinValue(&h.HoujinAddress, s, "address")
 	}
 	if h.ConsumeHoujinPurpose(s) {
-		if !h.processHoujinPurpose(s) {
-			return fmt.Errorf("failed to process houjin purpose")
-		}
-		return nil
+		return assignHoujinValue(&h.HoujinPurpose, s, "purpose")
 	}
 	if h.ConsumeHoujinKoukoku(s) {
 		return nil
@@ -1057,21 +944,15 @@ func (h *HoujinBody) ParseBodyMain(s string) error {
 		return nil
 	}
 	if h.ConsumeHoujinCapital(s) {
-		if !h.processHoujinCapital(s) {
-			return fmt.Errorf("failed to process houjin capital")
-		}
-		return nil
+		return h.processHoujinCapital(s)
 	}
 	if h.ConsumeHoujinStock(s) {
-		if !h.processHoujinStock(s) {
-			return fmt.Errorf("failed to process houjin stock")
-		}
-		return nil
+		return assignHoujinValue(&h.HoujinStock, s, "stock")
 	}
 
 	if h.ConsumeHoujinToukiRecord(s) {
-		if !h.processHoujinToukiRecord(s) {
-			return fmt.Errorf("failed to process houjin touki record")
+		if err := assignHoujinValue(&h.HoujinToukiRecord, s, "touki record"); err != nil {
+			return err
 		}
 		h.ConsumeHoujinClosedRecord(s)
 		return nil

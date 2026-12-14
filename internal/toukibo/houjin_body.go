@@ -98,7 +98,9 @@ func (h *HoujinBody) isCurrentlyDissolved() bool {
 	return dissolvedOK && continuedOK && dissolvedAt > continuedAt
 }
 
-func postProcessResponsibilityChangesGlobal(evsArr []HoujinExecutiveValue) {
+// postProcessResponsibilityChanges は、責任変更で置き換わった社員の行を無効にする。
+// 役員の区画ごと（GetHoujinExecutiveValue）と、全区画をまとめた一覧（collectExecutives）の両方で呼ぶ。
+func postProcessResponsibilityChanges(evsArr []HoujinExecutiveValue) {
 	// 1. 責任変更で退任した役員を無効化
 	for i := range evsArr {
 		if !evsArr[i].IsValid {
@@ -141,6 +143,21 @@ func postProcessResponsibilityChangesGlobal(evsArr []HoujinExecutiveValue) {
 	}
 }
 
+// collectExecutives は、全区画の役員を記載順にコピーして1つにまとめ、
+// 区画をまたぐ責任変更の後処理をかけて返す。h.HoujinExecutive は書き換えない。
+func (h *HoujinBody) collectExecutives() []HoujinExecutiveValue {
+	n := 0
+	for _, e := range h.HoujinExecutive {
+		n += len(e)
+	}
+	all := make([]HoujinExecutiveValue, 0, n)
+	for _, e := range h.HoujinExecutive {
+		all = append(all, e...)
+	}
+	postProcessResponsibilityChanges(all)
+	return all
+}
+
 func (h *HoujinBody) GetHoujinExecutives() ([]HoujinExecutiveValue, error) {
 	if len(h.HoujinExecutive) == 0 {
 		if h.isCurrentlyDissolved() {
@@ -150,14 +167,7 @@ func (h *HoujinBody) GetHoujinExecutives() ([]HoujinExecutiveValue, error) {
 		return []HoujinExecutiveValue{}, fmt.Errorf("not found executives")
 	}
 
-	// まず全ての役員を集める
-	var all []HoujinExecutiveValue
-	for _, e := range h.HoujinExecutive {
-		all = append(all, e...)
-	}
-
-	// 責任変更の後処理を全役員に対して実行
-	postProcessResponsibilityChangesGlobal(all)
+	all := h.collectExecutives()
 
 	// IsValidな役員のみを返す
 	var res []HoujinExecutiveValue
@@ -187,12 +197,7 @@ func (h *HoujinBody) GetHoujinExecutiveHistory() HoujinExecutiveValueArray {
 		return HoujinExecutiveValueArray{}
 	}
 
-	var all []HoujinExecutiveValue
-	for _, e := range h.HoujinExecutive {
-		all = append(all, e...)
-	}
-
-	postProcessResponsibilityChangesGlobal(all)
+	all := h.collectExecutives()
 
 	res := make(HoujinExecutiveValueArray, 0, len(all))
 	for _, v := range all {

@@ -1,6 +1,9 @@
 package toukibo
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestGetHoujinFormerExecutives(t *testing.T) {
 	body := &HoujinBody{
@@ -95,5 +98,67 @@ func TestGetHoujinExecutiveHistory(t *testing.T) {
 			g.ResignedReason != w.resignedReason || g.IsValid != w.isValid {
 			t.Fatalf("history[%d] = %+v, want %+v", i, g, w)
 		}
+	}
+}
+
+// 区画をまたぐ責任変更（有限→無限）が現職・履歴の両方に反映され、元の区画は書き換わらない。
+func TestExecutivesAcrossSectionsDoNotMutateInput(t *testing.T) {
+	newBody := func() *HoujinBody {
+		return &HoujinBody{
+			HoujinExecutive: []HoujinExecutiveValueArray{
+				{
+					{Name: "山田太郎", Position: "有限責任社員", IsValid: true},
+					{Name: "佐藤花子", Position: "有限責任社員", ResignedAt: "令和3年5月19日", ResignedReason: "責任変更", IsValid: true},
+				},
+				{},
+				{
+					{Name: "山田太郎", Position: "無限責任社員", IsValid: true},
+					{Name: "鈴木一郎", Position: "有限責任社員", IsValid: true},
+				},
+			},
+		}
+	}
+	body := newBody()
+	orig := newBody()
+
+	current, err := body.GetHoujinExecutives()
+	if err != nil {
+		t.Fatalf("GetHoujinExecutives: %v", err)
+	}
+	wantCurrent := []HoujinExecutiveValue{
+		{Name: "山田太郎", Position: "無限責任社員", IsValid: true},
+		{Name: "鈴木一郎", Position: "有限責任社員", IsValid: true},
+	}
+	if !reflect.DeepEqual(current, wantCurrent) {
+		t.Fatalf("current = %+v, want %+v", current, wantCurrent)
+	}
+
+	history := body.GetHoujinExecutiveHistory()
+	wantHistory := HoujinExecutiveValueArray{
+		{Name: "佐藤花子", Position: "有限責任社員", ResignedAt: "令和3年5月19日", ResignedReason: "責任変更", IsValid: false},
+		{Name: "山田太郎", Position: "無限責任社員", IsValid: true},
+		{Name: "鈴木一郎", Position: "有限責任社員", IsValid: true},
+	}
+	if !reflect.DeepEqual(history, wantHistory) {
+		t.Fatalf("history = %+v, want %+v", history, wantHistory)
+	}
+
+	if !reflect.DeepEqual(body.HoujinExecutive, orig.HoujinExecutive) {
+		t.Fatalf("HoujinExecutive was mutated: %+v", body.HoujinExecutive)
+	}
+}
+
+func TestExecutivesEmptySections(t *testing.T) {
+	body := &HoujinBody{HoujinExecutive: []HoujinExecutiveValueArray{{}, nil}}
+
+	current, err := body.GetHoujinExecutives()
+	if err == nil || err.Error() != "not found executives" {
+		t.Fatalf("err = %v, want not found executives", err)
+	}
+	if current == nil || len(current) != 0 {
+		t.Fatalf("current = %#v, want empty non-nil slice", current)
+	}
+	if history := body.GetHoujinExecutiveHistory(); history == nil || len(history) != 0 {
+		t.Fatalf("history = %#v, want empty non-nil slice", history)
 	}
 }
