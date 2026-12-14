@@ -219,7 +219,6 @@ func (b *buffer) readHexString() token {
 		}
 		x := unhex(c)<<4 | unhex(c2)
 		if x < 0 {
-			fmt.Sprint(b.errorf("malformed hex string %c %c %s", c, c2, b.buf[b.pos:]))
 			break
 		}
 		tmp = append(tmp, byte(x))
@@ -263,8 +262,6 @@ Loop:
 		case '\\':
 			switch c = b.readByte(); c {
 			default:
-				// b.errorf("invalid escape sequence \\%c", c)
-				fmt.Sprint(b.errorf("invalid escape sequence \\%c", c))
 				tmp = append(tmp, '\\', c)
 			case 'n':
 				tmp = append(tmp, '\n')
@@ -295,9 +292,6 @@ Loop:
 					}
 					x = x*8 + int(c-'0')
 				}
-				if x > 255 {
-					b.errorf("invalid octal escape \\%03o", x)
-				}
 				tmp = append(tmp, byte(x))
 			}
 		}
@@ -327,10 +321,6 @@ func (b *buffer) readName() token {
 			}
 			b2 := b.readByte()
 			x := unhex(b1)<<4 | unhex(b2)
-			if x < 0 {
-				// b.errorf("malformed name")
-				fmt.Sprint(b.errorf("malformed name"))
-			}
 			tmp = append(tmp, byte(x))
 			continue
 		}
@@ -361,18 +351,10 @@ func (b *buffer) readKeyword() token {
 	case s == "false":
 		return false
 	case isInteger(s):
-		x, err := strconv.ParseInt(s, 10, 64)
-		if err != nil {
-			// b.errorf("invalid integer %s", s)
-			fmt.Sprint(b.errorf("invalid integer %s", s))
-		}
+		x, _ := strconv.ParseInt(s, 10, 64)
 		return x
 	case isReal(s):
-		x, err := strconv.ParseFloat(s, 64)
-		if err != nil {
-			// b.errorf("invalid real %s", s)
-			fmt.Sprint(b.errorf("invalid real %s", s))
-		}
+		x, _ := strconv.ParseFloat(s, 64)
 		return x
 	}
 	return keyword(string(tmp))
@@ -500,8 +482,6 @@ func (b *buffer) readObject() (object, error) {
 				if _, ok := obj.(stream); !ok {
 					tok4 := b.readToken()
 					if tok4 != keyword("endobj") {
-						// b.errorf("missing endobj after indirect object definition")
-						fmt.Sprint(b.errorf("missing endobj after indirect object definition"))
 						b.unreadToken(tok4)
 					}
 				}
@@ -547,8 +527,6 @@ func (b *buffer) readDict() object {
 		}
 		n, ok := tok.(name)
 		if !ok {
-			// b.errorf("unexpected non-name key %T(%v) parsing dictionary", tok, tok)
-			fmt.Sprint(b.errorf("unexpected non-name key %T(%v) parsing dictionary", tok, tok))
 			continue
 		}
 		res, err := b.readObject()

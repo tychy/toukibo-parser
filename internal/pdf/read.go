@@ -807,7 +807,7 @@ func (r *Reader) resolve(parent objptr, x interface{}) Value {
 	case string:
 		return Value{r, parent, x}
 	default:
-		fmt.Sprintf("unexpected value type %T in resolve", x)
+		// Unexpected value type: treat it as a null value.
 		return Value{}
 	}
 }
