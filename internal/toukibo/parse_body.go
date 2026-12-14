@@ -334,10 +334,6 @@ func (h *HoujinBody) processHoujinExecutive(s string) bool {
 	executives := splitExecutives(s)
 	h.HoujinExecutive = make([]HoujinExecutiveValueArray, len(executives))
 	for i, e := range executives {
-		if strings.Contains(e, "監査役の監査の範囲を会計に関するものに限定") {
-			continue
-		}
-
 		v, err := GetHoujinExecutiveValue(e)
 		if err != nil {
 			return false
