@@ -14,6 +14,9 @@ const (
 
 	trimExecutive1 = "┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　├－－－－－－－－－－－－－┨"
 
+	// 役員の区画に入る注記「監査役の監査の範囲を会計に関するものに限定する旨の定款の定めがある」の書き出し
+	auditScopeNoteHead = "監査役の監査の範囲を会計に関するものに限定"
+
 	positionsPattern = "代表取締役|取締役・監査等|取締役|監査役|会計監査人|代表理事|理事長|理事|監事|代表社員|" +
 		"業務執行社員|会長|代表清算人|清算人|代表役員|会計参与|無限責任社員|有限責任社員|破産管財人|評議員|代表者|" +
 		"会頭|学長|代表執行役|執行役|報酬委員|監査委員|指名委員|職務執行者|保全管財人"
@@ -297,13 +300,28 @@ func GetHoujinExecutiveValue(s string) (HoujinExecutiveValueArray, error) {
 	parts := splitReverts(s)
 	evsArr := make(HoujinExecutiveValueArray, 0, len(parts))
 
+	// 直前までの区切りが監査の範囲の限定の注記（とそれに続く日付だけの記載）だったか
+	var afterAuditScopeNote bool
 	for _, p := range parts {
 		if DebugOn {
 			PrintSlice(ExtractLines(p))
 		}
 
+		// 監査の範囲の限定の注記は役員ではない。注記の日付を前の役員に付けない
+		if strings.Contains(p, auditScopeNoteHead) {
+			afterAuditScopeNote = true
+			continue
+		}
+
 		// 役員情報の抽出
 		evs, three := extractExecutiveInfo(p)
+
+		if len(evs) > 0 {
+			afterAuditScopeNote = false
+		} else if afterAuditScopeNote {
+			// 注記に続く日付だけの区切り（注記の廃止など）も、前の役員の記載として扱わない
+			continue
+		}
 
 		// 日付情報の適用
 		applyDatesToExecutives(evs, three)

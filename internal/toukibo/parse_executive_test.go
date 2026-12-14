@@ -171,3 +171,128 @@ func TestGetHoujinExecutiveValueReappointment(t *testing.T) {
 		})
 	})
 }
+
+// 「監査役の監査の範囲を会計に関するものに限定する旨の定款の定めがある」は役員ではなく注記。
+// 注記とその日付（設定・登記・廃止）だけを読み飛ばし、同じ区画や前後の区画の役員には影響させない。
+func TestGetHoujinExecutiveValueAuditScopeNote(t *testing.T) {
+	sep := "┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　├－－－－－－－－－－－－－┨"
+	auditor := "┃　　　　　　　　│　監査役　　　　　佐　藤　次　郎　　　　　　　　　　　　　　　　　　　　　┃"
+	note := "┃　　　　　　　　│　監査役の監査の範囲を会計に関するものに限定　│　　　　　　　　　　　　　┃" +
+		"┃　　　　　　　　│　する旨の定款の定めがある　　　　　　　　　　├－－－－－－－－－－－－－┨" +
+		"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　３年　５月２４日登記┃"
+
+	t.Run("note date is not applied to the auditor before it", func(t *testing.T) {
+		got, err := GetHoujinExecutiveValue(auditor + revert2 + note)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertExecutives(t, got, []wantExecutive{
+			{Name: "佐藤次郎", Position: "監査役", IsValid: true},
+		})
+	})
+
+	t.Run("setting and abolition of the note do not resign the auditor", func(t *testing.T) {
+		s := auditor + revert2 +
+			"┃　　　　　　　　│　監査役の監査の範囲を会計に関するものに限定　│平成２８年　５月３０日設定┃" +
+			"┃　　　　　　　　│　する旨の定款の定めがある　　　　　　　　　　├－－－－－－－－－－－－－┨" +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│平成２８年　５月３１日登記┃" +
+			revert4 +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　５年１１月３０日廃止┃" + sep +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　５年１２月　７日登記┃"
+
+		got, err := GetHoujinExecutiveValue(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertExecutives(t, got, []wantExecutive{
+			{Name: "佐藤次郎", Position: "監査役", IsValid: true},
+		})
+		if got[0].ResignedReason != "" || got[0].StartedAt != "" {
+			t.Fatalf("auditor must not take the note's events: got %+v", got[0])
+		}
+	})
+
+	t.Run("resignation of the auditor before the note is kept", func(t *testing.T) {
+		s := "┃　　　　　　　　│　監査役　　　　　佐　藤　次　郎　　　　　　　│令和　２年　６月２５日就任┃" + sep +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　２年　６月３０日登記┃" +
+			revert4 +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　３年　４月　１日辞任┃" + sep +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　３年　４月　８日登記┃" +
+			revert2 + note
+
+		got, err := GetHoujinExecutiveValue(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertExecutives(t, got, []wantExecutive{
+			{Name: "佐藤次郎", Position: "監査役", RegisterAt: "令和3年4月8日", ResignedAt: "令和3年4月1日"},
+		})
+	})
+
+	t.Run("executive after the note is kept with its own dates", func(t *testing.T) {
+		s := auditor + revert2 + note + revert2 +
+			"┃　　　　　　　　│　監査役　　　　　高　橋　三　郎　　　　　　　│令和　４年　６月２５日就任┃" + sep +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　４年　６月３０日登記┃"
+
+		got, err := GetHoujinExecutiveValue(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertExecutives(t, got, []wantExecutive{
+			{Name: "佐藤次郎", Position: "監査役", IsValid: true},
+			{Name: "高橋三郎", Position: "監査役", RegisterAt: "令和4年6月30日", IsValid: true},
+		})
+	})
+
+	t.Run("note without a date column", func(t *testing.T) {
+		s := auditor + revert1 +
+			"┃　　　　　　　　│　監査役の監査の範囲を会計に関するものに限定　　　　　　　　　　　　　　　┃" +
+			"┃　　　　　　　　│　する旨の定款の定めがある　　　　　　　　　　　　　　　　　　　　　　　　┃"
+
+		got, err := GetHoujinExecutiveValue(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertExecutives(t, got, []wantExecutive{
+			{Name: "佐藤次郎", Position: "監査役", IsValid: true},
+		})
+	})
+}
+
+func TestProcessHoujinExecutiveAuditScopeNote(t *testing.T) {
+	sep := "┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　├－－－－－－－－－－－－－┨"
+	s := "┃役員に関する事項│　取締役　　　　　鈴　木　花　子　　　　　　　│令和　２年　６月２５日就任┃" + sep +
+		"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　２年　６月３０日登記┃" +
+		revert4 +
+		"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　３年　４月　１日辞任┃" + sep +
+		"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　３年　４月　８日登記┃" +
+		splitExecutive1 +
+		"┃　　　　　　　　│" + deletedTextMarker + "　監査役　　　　　山　田　太　郎　　　　　　　　　　　　　　　　　　　　　┃" +
+		splitExecutive1 +
+		"┃　　　　　　　　│　監査役　　　　　佐　藤　次　郎　　　　　　　　　　　　　　　　　　　　　┃" +
+		revert2 +
+		"┃　　　　　　　　│　監査役の監査の範囲を会計に関するものに限定　│　　　　　　　　　　　　　┃" +
+		"┃　　　　　　　　│　する旨の定款の定めがある　　　　　　　　　　├－－－－－－－－－－－－－┨" +
+		"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　３年　５月２４日登記┃" +
+		splitExecutive1 +
+		"┃　　　　　　　　│　会計参与　　　　高　橋　三　郎　　　　　　　│令和　４年　６月２５日就任┃" + sep +
+		"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　４年　６月３０日登記┃"
+
+	h := &HoujinBody{}
+	if !h.processHoujinExecutive(s) {
+		t.Fatal("processHoujinExecutive failed")
+	}
+	var got HoujinExecutiveValueArray
+	for _, section := range h.HoujinExecutive {
+		got = append(got, section...)
+	}
+	assertExecutives(t, got, []wantExecutive{
+		{Name: "鈴木花子", Position: "取締役", RegisterAt: "令和3年4月8日", ResignedAt: "令和3年4月1日"},
+		{Name: "山田太郎", Position: "監査役"},
+		{Name: "佐藤次郎", Position: "監査役", IsValid: true},
+		{Name: "高橋三郎", Position: "会計参与", RegisterAt: "令和4年6月30日", IsValid: true},
+	})
+	if got[0].ResignedReason != "辞任" {
+		t.Fatalf("resigned reason: want 辞任, got %q", got[0].ResignedReason)
+	}
+}
