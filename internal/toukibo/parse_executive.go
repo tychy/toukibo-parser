@@ -17,15 +17,19 @@ const (
 	positionsPattern = "代表取締役|取締役・監査等|取締役|監査役|会計監査人|代表理事|理事長|理事|監事|代表社員|" +
 		"業務執行社員|会長|代表清算人|清算人|代表役員|会計参与|無限責任社員|有限責任社員|破産管財人|評議員|代表者|" +
 		"会頭|学長|代表執行役|執行役|報酬委員|監査委員|指名委員|職務執行者|保全管財人"
+
+	// 役員の氏名に限って、normalizeKanji が未対応の外字（BMP の私用領域 U+E000〜U+F8FF）も氏名の文字として受け取る。
+	// 外字で氏名が途切れたり役員の行が消えたりするのを防ぎ、未対応の外字は出力に残して検出できるようにする。
+	executiveNamePattern = ZenkakuStringPattern + `\x{E000}-\x{F8FF}`
 )
 
 // 役員の区画の行ごとに繰り返し使う固定の正規表現
 var (
 	executiveSplitPattern     = regexp.MustCompile(fmt.Sprintf("%s|%s|%s|%s", splitExecutive1, splitExecutive2, splitExecutive3, splitExecutive4))
-	shainPattern              = regexp.MustCompile(fmt.Sprintf("社員　*([%s]+)", ZenkakuStringPattern))
+	shainPattern              = regexp.MustCompile(fmt.Sprintf("社員　*([%s]+)", executiveNamePattern))
 	blankLinePattern          = regexp.MustCompile("^　*$")
 	outsideOfficerLinePattern = regexp.MustCompile(`^　*社外(監査役|取締役)　*$`)
-	positionAndNamePattern    = regexp.MustCompile(fmt.Sprintf("(%s)　+([%s]+)", positionsPattern, ZenkakuStringPattern))
+	positionAndNamePattern    = regexp.MustCompile(fmt.Sprintf("(%s)　+([%s]+)", positionsPattern, executiveNamePattern))
 )
 
 func splitExecutives(s string) []string {
