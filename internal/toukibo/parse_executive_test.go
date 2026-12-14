@@ -132,3 +132,42 @@ func TestGetHoujinExecutiveValueUnknownPUA(t *testing.T) {
 		}
 	})
 }
+
+// 別の役員の重任は、同じ役職の直前の現任者を無効化しない。同名同職の重任は旧行だけを置き換える。
+func TestGetHoujinExecutiveValueReappointment(t *testing.T) {
+	sep := "┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　├－－－－－－－－－－－－－┨"
+
+	t.Run("reappointment of another executive keeps the previous one valid", func(t *testing.T) {
+		s := "┃　　　　　　　　│　取締役　　　　　鈴　木　花　子　　　　　　　│令和　２年　６月２５日就任┃" + sep +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　２年　６月３０日登記┃" +
+			revert3 +
+			"┃　　　　　　　　│　取締役　　　　　山　田　太　郎　　　　　　　│令和　３年　６月２５日重任┃" + sep +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　３年　６月３０日登記┃"
+
+		got, err := GetHoujinExecutiveValue(normalizeKanji(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertExecutives(t, got, []wantExecutive{
+			{Name: "鈴木花子", Position: "取締役", RegisterAt: "令和2年6月30日", IsValid: true},
+			{Name: "山田太郎", Position: "取締役", RegisterAt: "令和3年6月30日", IsValid: true},
+		})
+	})
+
+	t.Run("reappointment of the same executive replaces only the old row", func(t *testing.T) {
+		s := "┃　　　　　　　　│　取締役　　　　　山　田　太　郎　　　　　　　│令和　２年　６月２５日就任┃" + sep +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　２年　６月３０日登記┃" +
+			revert4 +
+			"┃　　　　　　　　│　取締役　　　　　山　田　太　郎　　　　　　　│令和　３年　６月２５日重任┃" + sep +
+			"┃　　　　　　　　│　　　　　　　　　　　　　　　　　　　　　　　│令和　３年　６月３０日登記┃"
+
+		got, err := GetHoujinExecutiveValue(normalizeKanji(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertExecutives(t, got, []wantExecutive{
+			{Name: "山田太郎", Position: "取締役", RegisterAt: "令和2年6月30日", IsValid: false},
+			{Name: "山田太郎", Position: "取締役", RegisterAt: "令和3年6月30日", IsValid: true},
+		})
+	})
+}

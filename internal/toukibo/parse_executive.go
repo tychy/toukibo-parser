@@ -244,9 +244,10 @@ func handleSingleExecutive(evsArr HoujinExecutiveValueArray, idx int,
 
 	joinedThree := strings.Join(three, "")
 
-	// 重任・資格変更チェック
+	// 資格変更チェック
 	// 資格変更は現在の役職エントリに記録され、同じ役職の直前の人物を置き換える。
-	if (strings.Contains(joinedThree, "重任") || strings.Contains(joinedThree, "資格変更")) && prev.Position == currentEv.Position {
+	// 重任は同一役員チェックで置き換える。別の役員の重任では直前の現任者を無効化しない。
+	if strings.Contains(joinedThree, "資格変更") && prev.Position == currentEv.Position {
 		prev.IsValid = false
 		return
 	}
