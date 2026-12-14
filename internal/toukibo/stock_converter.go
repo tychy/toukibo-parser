@@ -6,11 +6,13 @@ import (
 )
 
 // 株数の表記（例: 50株、2500万株、14万8758株）。
-var stockAmountPattern = regexp.MustCompile(`([0-9][0-9,，]*(?:[兆億万][0-9,，]*)*)\s*株`)
+// 単位の後ろの空白（1万 525株）と、文字列の末尾で「株」が欠けた表記（…A種優先株式50）も株数として読む。
+var stockAmountPattern = regexp.MustCompile(`([0-9][0-9,，]*(?:[兆億万]\s*[0-9,，]*)*)\s*(?:株|$)`)
 
-// 名称ではない全角括弧の注記。項番（「（1）」）と配当の注記（「（優先配当金1株につき400円）」）だけを対象にし、
+// 名称ではない全角括弧の注記。項番（「（1）」）、配当の注記（「（優先配当金1株につき400円）」）、
+// 株数を含む注記（「（うち自己株式10株）」）だけを対象にし、
 // 「A種（甲）株式」のように名称の一部になっている括弧は残す。
-var stockNotePattern = regexp.MustCompile(`（(?:[0-9]+|[^（）]*配当[^（）]*)）`)
+var stockNotePattern = regexp.MustCompile(`（(?:[0-9]+|[^（）]*配当[^（）]*|[^（）]*[0-9兆億万]\s*株[^（）]*)）`)
 
 // splitStockNameAndNumber は先頭の「名称 + 株数」を名称・株数・残りに分ける。
 // 名称には数字を含むもの（第1回社債型種類株式、A1種優先株式、1号優先株式）や
@@ -89,6 +91,13 @@ func startsWithCircledNumber(s string) bool {
 	return false
 }
 
+// isPreferredStockSubtotal は、直前に読んだ種類が「優先株式」で、そこまでの合計が
+// 記載された総数に達しているかを返す。
+func isPreferredStockSubtotal(res HoujinStock) bool {
+	n := len(res.Preferred)
+	return n > 0 && res.Preferred[n-1].Type == "優先株式" && res.Total != 0 && res.Sum() == res.Total
+}
+
 func GetHoujinStock(stock string) HoujinStock {
 	stock = ZenkakuToHankaku(stock)
 	stock = trimAllSpace(stock)
@@ -118,16 +127,16 @@ func GetHoujinStock(stock string) HoujinStock {
 			continue
 		}
 
-		if startsWithCircledNumber(stock) && len(res.Preferred) > 0 && res.Total != 0 && res.Sum() == res.Total {
-			// 「優先株式 X株①第一回第二種優先株式 Y株…」のように、内訳の合計が総数に達した後へ
-			// 丸数字で続くのは直前の種類の内訳なので、二重に数えないよう種類株式として扱わない
-			break
-		}
-
 		// 先頭から「名称 + 株数」を1組ずつ切り出す
+		circled := startsWithCircledNumber(stock)
 		name, num, rest, ok := splitStockNameAndNumber(stock)
 		if !ok {
 			// 株数が続かない残りは種類株式として扱わない
+			break
+		}
+		if circled && num > 0 && isPreferredStockSubtotal(res) {
+			// 「優先株式 X株①第一回第二種優先株式 Y株…」（sample1674）のように、優先株式の小計で
+			// 総数に達した後へ丸数字で続く株数は小計の内訳なので、二重に数えないよう打ち切る
 			break
 		}
 		stock = rest

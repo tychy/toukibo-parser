@@ -278,6 +278,58 @@ func TestGetHoujinStockSplitsClassNameAndAmount(t *testing.T) {
 				{Type: "A種優先株式", Amount: 1000},
 			},
 		},
+		{
+			name:  "末尾の株数に株が付いていない",
+			input: "各種の株式の数普通株式１００株Ａ種優先株式５０",
+			total: 150,
+			want: []preferred{
+				{Type: "普通株式", Amount: 100},
+				{Type: "A種優先株式", Amount: 50},
+			},
+		},
+		{
+			name:  "丸数字の項番で総数に達した後の0株も含める",
+			input: "発行済株式の総数１００株各種の株式の数①Ａ種優先株式１００株②Ｂ種優先株式０株",
+			total: 100,
+			want: []preferred{
+				{Type: "A種優先株式", Amount: 100},
+				{Type: "B種優先株式", Amount: 0},
+			},
+		},
+		{
+			name:  "優先株式の小計でなければ総数に達した後の丸数字も落とさない",
+			input: "発行済株式の総数１００株各種の株式の数①Ａ種優先株式１００株②Ｂ種優先株式５０株",
+			total: 100,
+			want: []preferred{
+				{Type: "A種優先株式", Amount: 100},
+				{Type: "B種優先株式", Amount: 50},
+			},
+		},
+		{
+			name:  "単位の後ろに空白がある株数",
+			input: "各種の株式の数普通株式１万 ５２５株",
+			total: 10525,
+			want: []preferred{
+				{Type: "普通株式", Amount: 10525},
+			},
+		},
+		{
+			name:  "株数を含む括弧の注記を種類として数えない",
+			input: "発行済株式の総数１００株各種の株式の数Ａ種優先株式１００株（うち自己株式１０株）",
+			total: 100,
+			want: []preferred{
+				{Type: "A種優先株式", Amount: 100},
+			},
+		},
+		{
+			name:  "総数の記載がなくても株数を含む括弧の注記を合計に入れない",
+			input: "各種の株式の数普通株式　　２００株（うち自己株式２０株）Ａ種優先株式　　１００株（うち自己株式１万株）",
+			total: 300,
+			want: []preferred{
+				{Type: "普通株式", Amount: 200},
+				{Type: "A種優先株式", Amount: 100},
+			},
+		},
 	}
 
 	for _, tc := range testCases {
