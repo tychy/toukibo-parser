@@ -330,6 +330,14 @@ func TestGetHoujinStockSplitsClassNameAndAmount(t *testing.T) {
 				{Type: "A種優先株式", Amount: 100},
 			},
 		},
+		{
+			name:  "優先株式の小計に続く内訳は先頭が0株でも数えない",
+			input: "発行済株式の総数１００株各種の株式の数優先株式１００株①Ａ種優先株式０株②Ｂ種優先株式１００株",
+			total: 100,
+			want: []preferred{
+				{Type: "優先株式", Amount: 100},
+			},
+		},
 	}
 
 	for _, tc := range testCases {

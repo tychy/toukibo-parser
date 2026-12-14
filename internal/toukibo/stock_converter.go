@@ -134,9 +134,9 @@ func GetHoujinStock(stock string) HoujinStock {
 			// 株数が続かない残りは種類株式として扱わない
 			break
 		}
-		if circled && num > 0 && isPreferredStockSubtotal(res) {
+		if circled && isPreferredStockSubtotal(res) {
 			// 「優先株式 X株①第一回第二種優先株式 Y株…」（sample1674）のように、優先株式の小計で
-			// 総数に達した後へ丸数字で続く株数は小計の内訳なので、二重に数えないよう打ち切る
+			// 総数に達した後へ丸数字で続く種類は小計の内訳なので、0株でも二重に数えないよう打ち切る
 			break
 		}
 		stock = rest
