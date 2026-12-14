@@ -10,6 +10,7 @@ func TestGetPlainTextMarksUnderlinedText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer r.Close()
 	page := r.Page(1)
 	if got := len(page.underlines()); got == 0 {
 		t.Fatal("expected underlines on sample39")

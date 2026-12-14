@@ -13,6 +13,7 @@ func GetContentByPDFPath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer r.Close()
 	var buf bytes.Buffer
 	b, err := r.GetPlainText()
 	if err != nil {
@@ -67,6 +68,7 @@ func ParseByPDFPath(path string) (*toukibo.Houjin, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer r.Close()
 	return ParseByPDFReader(r)
 }
 
