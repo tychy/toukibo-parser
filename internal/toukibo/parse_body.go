@@ -20,6 +20,19 @@ const (
 // 本文の行ごとに繰り返し使う固定の正規表現
 var (
 	revertSplitPattern = regexp.MustCompile(fmt.Sprintf("%s|%s|%s|%s|%s", revert1, revert2, revert3, revert4, revert5))
+
+	// 全角数字で構成された法人番号
+	houjinNumberPattern = regexp.MustCompile("([０-９]{4}－[０-９]{2}－[０-９]{6})")
+	koukokuPattern      = regexp.MustCompile(`(公告をする方法|公告の方法|法人の公告方法)　*│　*(.+)┃`)
+	createdAtPattern    = regexp.MustCompile(fmt.Sprintf(`(会社|法人)成立の年月日　*│　*([%s　]+)`, ZenkakuStringPattern))
+	// 破産日は特殊なフォーマットなので専用パターンを使う
+	bankruptedAtPattern = regexp.MustCompile(fmt.Sprintf("┃破　産　*│　*([%s]+日)([%s]*)", ZenkakuStringPattern, ZenkakuStringPattern))
+	// ex 北海道知事の命令により解散
+	// ex 会社法４７２条第１項の規定により解散
+	dissolvedAtPattern = regexp.MustCompile(fmt.Sprintf(`(%s)[%s]*?により解散`, registryWarekiDatePattern, ZenkakuStringPattern))
+	// 継続日も特殊なフォーマット
+	continuedAtPattern = regexp.MustCompile(fmt.Sprintf("┃会社継続　*│　*(%s)会社継続", registryWarekiDatePattern))
+	capitalYenPattern  = regexp.MustCompile(fmt.Sprintf("金([%s]+)円", ZenkakuNumberPattern))
 )
 
 // revertで先に分割、複数行にまたがっているのを結合、それぞれの単位で値、登記日を取得する
@@ -29,14 +42,15 @@ func splitReverts(s string) []string {
 	return revertSplitPattern.Split(s, -1)
 }
 
-func getValue(s string) (string, error) {
-	var value string
+// joinMiddleColumn は、各行の中央列を前後の空白を除いて連結する。
+func joinMiddleColumn(s string) string {
+	var sb strings.Builder
 	for _, l := range ExtractLines(s) {
 		_, remain := getPartOne(l)
 		b, _ := getPartTwo(remain)
-		value += trimLeadingTrailingSpace(b)
+		sb.WriteString(trimLeadingTrailingSpace(b))
 	}
-	return value, nil
+	return sb.String()
 }
 
 func GetHoujinValue(s string) (HoujinValueArray, error) {
@@ -53,14 +67,9 @@ func GetHoujinValue(s string) (HoujinValueArray, error) {
 			p, registerAt = trimRegisterAt(p)
 		}
 
-		value, err := getValue(p)
-		if err != nil {
-			return nil, err
-		}
-
 		isLast := idx == len(parts)-1
 		v := HoujinValue{
-			Value:      value,
+			Value:      joinMiddleColumn(p),
 			IsValid:    isLast,
 			RegisterAt: registerAt,
 		}
@@ -110,18 +119,8 @@ func getPartTwo(s string) (string, string) {
 	return cur, ""
 }
 
-func splitThree(s string) (string, string, string) {
-	partOne, remain := getPartOne(s)
-	partTwo, partThree := getPartTwo(remain)
-	return trimLeadingTrailingSpace(partOne), trimLeadingTrailingSpace(partTwo), trimLeadingTrailingSpace(partThree)
-}
-
 func (h *HoujinBody) ConsumeHoujinNumber(s string) bool {
-	// 正規表現パターン: 全角数字で構成された法人番号
-	pattern := "([０-９]{4}－[０-９]{2}－[０-９]{6})"
-	regex := regexp.MustCompile(pattern)
-
-	matches := regex.FindStringSubmatch(s)
+	matches := houjinNumberPattern.FindStringSubmatch(s)
 	if len(matches) > 0 {
 		//2600-01-037869
 		houjinNumber := ZenkakuToHankaku(matches[1])
@@ -144,11 +143,7 @@ func (h *HoujinBody) ConsumeHoujinPurpose(s string) bool {
 }
 
 func (h *HoujinBody) ConsumeHoujinKoukoku(s string) bool {
-	pattern := `(公告をする方法|公告の方法|法人の公告方法)　*│　*(.+)┃`
-	regex := regexp.MustCompile(pattern)
-
-	matches := regex.FindStringSubmatch(s)
-	if len(matches) > 0 {
+	if koukokuPattern.MatchString(s) {
 		v, err := GetHoujinValue(s)
 		if err != nil || len(v) == 0 {
 			return false
@@ -184,11 +179,7 @@ var toukiRecordDatePattern = regexp.MustCompile(registryWarekiDatePattern)
 // 閉鎖された登記簿には「解　散」の欄が無く、「…サンプル株式会社に合併し解散」のように
 // 解散が登記記録の欄にだけ書かれるため、ここで拾う。
 func (h *HoujinBody) ConsumeHoujinClosedRecord(s string) {
-	var merged string
-	for _, p := range ExtractLines(s) {
-		_, b, _ := splitThree(p)
-		merged += b
-	}
+	merged := joinMiddleColumn(s)
 
 	if m := toukiClosedAtPattern.FindAllStringSubmatch(merged, -1); len(m) > 0 {
 		h.HoujinClosedAt = normalizeWarekiDate(m[len(m)-1][1])
@@ -217,10 +208,7 @@ func (h *HoujinBody) ConsumeHoujinExecutive(s string) bool {
 }
 
 func (h *HoujinBody) ConsumeHoujinCreatedAt(s string) bool {
-	pattern := fmt.Sprintf(`(会社|法人)成立の年月日　*│　*([%s　]+)`, ZenkakuStringPattern)
-	regex := regexp.MustCompile(pattern)
-
-	matches := regex.FindStringSubmatch(s)
+	matches := createdAtPattern.FindStringSubmatch(s)
 	if len(matches) > 0 {
 		h.HoujinCreatedAt = ZenkakuToHankaku(strings.TrimSpace(matches[2]))
 		return true
@@ -229,11 +217,7 @@ func (h *HoujinBody) ConsumeHoujinCreatedAt(s string) bool {
 }
 
 func (h *HoujinBody) ConsumeHoujinBankruptedAt(s string) bool {
-	// 破産日は特殊なフォーマットなので専用パターンを使う
-	pattern := fmt.Sprintf("┃破　産　*│　*([%s]+日)([%s]*)", ZenkakuStringPattern, ZenkakuStringPattern)
-	regex := regexp.MustCompile(pattern)
-
-	matches := regex.FindStringSubmatch(s)
+	matches := bankruptedAtPattern.FindStringSubmatch(s)
 	if len(matches) > 0 {
 		h.HoujinBankruptedAt = ZenkakuToHankaku(strings.TrimSpace(matches[1]))
 		return true
@@ -246,18 +230,7 @@ func (h *HoujinBody) ConsumeHoujinDissolvedAt(s string) bool {
 		return false
 	}
 
-	var s2 string
-	for _, p := range ExtractLines(s) {
-		_, b, _ := splitThree(p)
-		s2 += b
-	}
-
-	// ex 北海道知事の命令により解散
-	// ex 会社法４７２条第１項の規定により解散
-	pattern := fmt.Sprintf(`(%s)[%s]*?により解散`, registryWarekiDatePattern, ZenkakuStringPattern)
-	regex := regexp.MustCompile(pattern)
-
-	matches := regex.FindAllStringSubmatch(s2, -1)
+	matches := dissolvedAtPattern.FindAllStringSubmatch(joinMiddleColumn(s), -1)
 	if len(matches) > 0 {
 		latest := matches[len(matches)-1]
 		h.HoujinDissolvedAt = ZenkakuToHankaku(strings.TrimSpace(latest[1]))
@@ -267,11 +240,7 @@ func (h *HoujinBody) ConsumeHoujinDissolvedAt(s string) bool {
 }
 
 func (h *HoujinBody) ConsumeHoujinContinuedAt(s string) bool {
-	// 継続日も特殊なフォーマット
-	pattern := fmt.Sprintf("┃会社継続　*│　*(%s)会社継続", registryWarekiDatePattern)
-	regex := regexp.MustCompile(pattern)
-
-	matches := regex.FindAllStringSubmatch(s, -1)
+	matches := continuedAtPattern.FindAllStringSubmatch(s, -1)
 	if len(matches) > 0 {
 		latest := matches[len(matches)-1]
 		h.HoujinContinuedAt = ZenkakuToHankaku(strings.TrimSpace(latest[1]))
@@ -319,9 +288,7 @@ func (h *HoujinBody) processHoujinCapital(s string) error {
 	// 金０円（債務超過額 金２８７３万８７５４円）のような場合、資本金は金0円とする
 	for i, v := range h.HoujinCapital {
 		if strings.Contains(v.Value, "債務超過額") {
-			pattern := fmt.Sprintf("金([%s]+)円", ZenkakuNumberPattern)
-			regex := regexp.MustCompile(pattern)
-			matches := regex.FindStringSubmatch(v.Value)
+			matches := capitalYenPattern.FindStringSubmatch(v.Value)
 			if len(matches) > 0 {
 				h.HoujinCapital[i].Value = "金" + matches[1] + "円"
 			}
